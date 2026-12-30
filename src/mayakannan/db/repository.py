@@ -41,6 +41,67 @@ class ActivationStateSnapshot:
     last_connectivity_state: bool
 
 
+@dataclass(frozen=True)
+class ActivationLogEntry:
+    """Immutable snapshot of a persisted activation audit log row."""
+
+    id: int
+    occurred_at: datetime
+    local_date: str
+    reason: str
+    online: bool
+    welcome_shown: bool
+    notes: str | None
+
+
+def _to_log_entry(row: ActivationLog) -> ActivationLogEntry:
+    return ActivationLogEntry(
+        id=row.id,
+        occurred_at=row.occurred_at,
+        local_date=row.local_date,
+        reason=row.reason,
+        online=row.online,
+        welcome_shown=row.welcome_shown,
+        notes=row.notes,
+    )
+
+
+def _validate_settings_changes(changes: dict[str, Any]) -> None:
+    """Validate values before writing them to SQLite."""
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    for key in ("weekday_activation_time", "weekend_activation_time"):
+        if key in changes:
+            val = str(changes[key]).strip()
+            parts = val.split(":")
+            if len(parts) != 2 or not (parts[0].isdigit() and parts[1].isdigit()):
+                raise ValueError(f"{key} must be in HH:MM format, got {val!r}")
+            hour, minute = int(parts[0]), int(parts[1])
+            if not (0 <= hour <= 23 and 0 <= minute <= 59):
+                raise ValueError(f"{key} out of range: {val!r}")
+            changes[key] = f"{hour:02d}:{minute:02d}"
+
+    if "timezone" in changes:
+        tz_name = str(changes["timezone"]).strip()
+        try:
+            ZoneInfo(tz_name)
+        except (ZoneInfoNotFoundError, KeyError, ValueError) as exc:
+            raise ValueError(f"Unknown IANA timezone: {tz_name!r}") from exc
+        changes["timezone"] = tz_name
+
+    if "offline_fallback_delay_seconds" in changes:
+        delay = int(changes["offline_fallback_delay_seconds"])
+        if not (0 <= delay <= 300):
+            raise ValueError(f"offline_fallback_delay_seconds must be 0..300, got {delay}")
+        changes["offline_fallback_delay_seconds"] = delay
+
+    if "character_scale" in changes:
+        scale = float(changes["character_scale"])
+        if not (0.5 <= scale <= 2.0):
+            raise ValueError(f"character_scale must be 0.5..2.0, got {scale}")
+        changes["character_scale"] = round(scale, 2)
+
+
 def _to_settings_snapshot(row: AppSettings) -> SettingsSnapshot:
     return SettingsSnapshot(
         user_display_name=row.user_display_name,
@@ -115,6 +176,7 @@ class Repository:
         invalid = set(changes) - self._EDITABLE_SETTINGS_FIELDS
         if invalid:
             raise ValueError(f"Unsupported settings fields: {sorted(invalid)}")
+        _validate_settings_changes(changes)
 
         with self.db.session() as session:
             row = session.get(AppSettings, 1)
@@ -189,12 +251,12 @@ class Repository:
             session.flush()
             return _to_activation_snapshot(state)
 
-    def list_activation_logs(self, limit: int = 20) -> list[ActivationLog]:
-        """Return most recent activation logs newest first."""
+    def list_activation_logs(self, limit: int = 20) -> list[ActivationLogEntry]:
+        """Return most recent activation logs newest first as immutable snapshots."""
         with self.db.session() as session:
             stmt = (
                 select(ActivationLog)
                 .order_by(ActivationLog.id.desc())
                 .limit(limit)
             )
-            return list(session.scalars(stmt).all())
+            return [_to_log_entry(row) for row in session.scalars(stmt).all()]

@@ -103,7 +103,7 @@ class MayaKannanController(QObject):
 
         self._ui_refresh_timer = QTimer(self)
         self._ui_refresh_timer.setInterval(30_000)
-        self._ui_refresh_timer.timeout.connect(self._refresh_dashboard)
+        self._ui_refresh_timer.timeout.connect(self._refresh_dashboard_if_visible)
 
         self._power_filter = WindowsPowerEventFilter(on_wake=self.on_system_wake)
         self.app.installNativeEventFilter(self._power_filter)
@@ -265,7 +265,11 @@ class MayaKannanController(QObject):
     def apply_settings(self, changes: dict[str, object]) -> None:
         """Persist settings updates and apply them live across components."""
         previous = self.repository.get_settings()
-        updated = self.repository.update_settings(**changes)
+        try:
+            updated = self.repository.update_settings(**changes)
+        except ValueError as exc:
+            QMessageBox.warning(self.dashboard_window, "Invalid Settings", str(exc))
+            return
 
         self.character_window.set_scale(updated.character_scale)
         self.character_window.set_always_on_top(updated.character_always_on_top)
@@ -293,6 +297,10 @@ class MayaKannanController(QObject):
 
         self.scheduler.refresh_schedule()
         self._refresh_dashboard()
+
+    def _refresh_dashboard_if_visible(self) -> None:
+        if self.dashboard_window.isVisible():
+            self._refresh_dashboard()
 
     def _refresh_dashboard(self) -> None:
         settings = self.repository.get_settings()
@@ -341,14 +349,24 @@ def run(argv: list[str] | None = None) -> int:
     app.setStyleSheet(build_stylesheet())
 
     guard = SingleInstanceGuard()
-    if not guard.acquire(notify_existing=True):
+    if not guard.acquire(notify_existing=not is_autostart):
         logger.info("Another instance of MayaKannan is already running; exiting.")
         return 0
 
-    run_migrations(paths.database_url, paths.alembic_ini, paths.alembic_dir)
-    db = Database.from_path(paths.db_path)
-    repository = Repository(db)
-    repository.ensure_initialized()
+    try:
+        run_migrations(paths.database_url, paths.alembic_ini, paths.alembic_dir)
+        db = Database.from_path(paths.db_path)
+        repository = Repository(db)
+        repository.ensure_initialized()
+    except Exception as exc:
+        logger.exception("Failed to initialize MayaKannan database.")
+        guard.release()
+        QMessageBox.critical(
+            None,
+            "MayaKannan Startup Error",
+            f"Could not initialize the local database:\n{exc}",
+        )
+        return 1
 
     controller = MayaKannanController(app, paths, repository)
     app.setWindowIcon(controller.icon)

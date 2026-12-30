@@ -48,9 +48,11 @@ class SingleInstanceGuard(QObject):
                 probe.waitForBytesWritten(timeout_ms)
             probe.disconnectFromServer()
             probe.waitForDisconnected(200)
+            probe.deleteLater()
             logger.info("Detected existing instance on %s; forwarded activation.", self.key)
             self._is_primary = False
             return False
+        probe.deleteLater()
 
         # No live listener; clean up any stale socket left by an unclean exit.
         QLocalServer.removeServer(self.key)

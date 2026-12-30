@@ -68,6 +68,34 @@ def test_rejects_unknown_settings_field(migrated_repo: Repository) -> None:
         migrated_repo.update_settings(nonexistent_flag=True)
 
 
+def test_validates_schedule_timezone_and_scale_bounds(migrated_repo: Repository) -> None:
+    with pytest.raises(ValueError, match="HH:MM"):
+        migrated_repo.update_settings(weekday_activation_time="invalid")
+    with pytest.raises(ValueError, match="out of range"):
+        migrated_repo.update_settings(weekday_activation_time="25:99")
+    with pytest.raises(ValueError, match="Unknown IANA timezone"):
+        migrated_repo.update_settings(timezone="Mars/Olympus_Mons")
+    with pytest.raises(ValueError, match="character_scale"):
+        migrated_repo.update_settings(character_scale=5.0)
+    with pytest.raises(ValueError, match="offline_fallback_delay_seconds"):
+        migrated_repo.update_settings(offline_fallback_delay_seconds=-5)
+
+
+def test_migrations_are_idempotent(temp_paths: AppPaths) -> None:
+    run_migrations(temp_paths.database_url, temp_paths.alembic_ini, temp_paths.alembic_dir)
+    db = Database.from_path(temp_paths.db_path)
+    repo = Repository(db)
+    repo.update_settings(weekday_activation_time="19:45")
+    db.dispose()
+
+    # Re-running migrations at head preserves existing user settings.
+    run_migrations(temp_paths.database_url, temp_paths.alembic_ini, temp_paths.alembic_dir)
+    db2 = Database.from_path(temp_paths.db_path)
+    repo2 = Repository(db2)
+    assert repo2.get_settings().weekday_activation_time == "19:45"
+    db2.dispose()
+
+
 def test_activation_state_and_logs_persist(migrated_repo: Repository) -> None:
     now = datetime(2026, 12, 30, 18, 5, tzinfo=IST)
     state = migrated_repo.record_activation(

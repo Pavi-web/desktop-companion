@@ -63,3 +63,31 @@ def test_settings_dialog_saves_updated_schedule(
     assert captured[0]["weekday_activation_time"] == "19:15"
     assert captured[0]["weekend_activation_time"] == "10:00"
     assert captured[0]["offline_fallback_enabled"] is False
+    assert dialog.offline_delay_spin.isEnabled() is False
+
+
+def test_settings_dialog_rejects_invalid_timezone(
+    qtbot,
+    monkeypatch,
+    migrated_repo: Repository,
+) -> None:
+    from PySide6.QtWidgets import QMessageBox
+
+    warnings: list[str] = []
+    monkeypatch.setattr(
+        QMessageBox,
+        "warning",
+        lambda _parent, title, text: warnings.append(f"{title}: {text}"),
+    )
+
+    dialog = SettingsDialog(migrated_repo.get_settings())
+    qtbot.addWidget(dialog)
+    dialog.timezone_combo.setCurrentText("Invalid/Zone")
+
+    captured: list[dict[str, object]] = []
+    dialog.settings_saved.connect(captured.append)
+    dialog._on_save()
+
+    assert captured == []
+    assert len(warnings) == 1
+    assert "Invalid Timezone" in warnings[0]

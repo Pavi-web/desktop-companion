@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
 from PySide6.QtCore import QTime, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
@@ -14,6 +16,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPushButton,
     QSpinBox,
     QTimeEdit,
@@ -114,6 +117,8 @@ class SettingsDialog(QDialog):
         self.offline_delay_spin.setRange(0, 300)
         self.offline_delay_spin.setSuffix(" s")
         self.offline_delay_spin.setValue(settings.offline_fallback_delay_seconds)
+        self.offline_delay_spin.setEnabled(settings.offline_fallback_enabled)
+        self.offline_fallback_chk.toggled.connect(self.offline_delay_spin.setEnabled)
 
         schedule_form.addRow("Timezone:", self.timezone_combo)
         schedule_form.addRow("Mon–Fri after:", self.weekday_time_edit)
@@ -123,7 +128,7 @@ class SettingsDialog(QDialog):
         root.addWidget(schedule_box)
 
         # Desktop & Startup group
-        desktop_box = QGroupBox("Desktop Companion & Startup", self)
+        desktop_box = QGroupBox("Desktop Companion && Startup", self)
         desktop_form = QFormLayout(desktop_box)
         desktop_form.setSpacing(10)
 
@@ -180,5 +185,17 @@ class SettingsDialog(QDialog):
         }
 
     def _on_save(self) -> None:
-        self.settings_saved.emit(self.collect_changes())
+        changes = self.collect_changes()
+        tz_name = str(changes["timezone"])
+        try:
+            ZoneInfo(tz_name)
+        except (ZoneInfoNotFoundError, KeyError, ValueError):
+            QMessageBox.warning(
+                self,
+                "Invalid Timezone",
+                f"'{tz_name}' is not a valid IANA timezone name.\n"
+                "Please choose one from the list (e.g. Asia/Kolkata).",
+            )
+            return
+        self.settings_saved.emit(changes)
         self.accept()

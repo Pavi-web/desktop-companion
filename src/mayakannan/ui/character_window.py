@@ -122,12 +122,17 @@ class CharacterWindow(QWidget):
         return pix
 
     def _rebuild_pixmap(self) -> None:
+        dpr = max(1.0, float(self.devicePixelRatioF()))
         target_h = max(80, int(round(BASE_CHARACTER_HEIGHT * self._scale)))
-        self._scaled_pixmap = self._source_pixmap.scaledToHeight(
-            target_h,
+        scaled = self._source_pixmap.scaledToHeight(
+            int(round(target_h * dpr)),
             Qt.TransformationMode.SmoothTransformation,
         )
-        self.setFixedSize(self._scaled_pixmap.size())
+        scaled.setDevicePixelRatio(dpr)
+        self._scaled_pixmap = scaled
+        logical_w = max(1, int(round(scaled.width() / dpr)))
+        logical_h = max(1, int(round(scaled.height() / dpr)))
+        self.setFixedSize(QSize(logical_w, logical_h))
         self.update()
 
     def set_scale(self, scale: float) -> None:

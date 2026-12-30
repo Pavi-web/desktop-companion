@@ -2,6 +2,14 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
+_ICONS_DIR = Path(__file__).resolve().parents[3] / "assets" / "icons"
+
+
+def _icon_url(name: str) -> str:
+    return (_ICONS_DIR / name).resolve().as_posix()
+
 PALETTE = {
     "cream_bg": "#FFF9F5",
     "surface": "#FFFFFF",
@@ -28,6 +36,9 @@ PALETTE = {
 def build_stylesheet() -> str:
     """Return the unified Qt stylesheet for MayaKannan windows and dialogs."""
     p = PALETTE
+    check_url = _icon_url("check_white.png")
+    up_url = _icon_url("chevron_up.png")
+    down_url = _icon_url("chevron_down.png")
     return f"""
     QWidget {{
         font-family: "Segoe UI", "Inter", sans-serif;
@@ -172,8 +183,71 @@ def build_stylesheet() -> str:
         color: {p["text"]};
     }}
 
+    QTimeEdit, QSpinBox, QDoubleSpinBox, QComboBox {{
+        padding-right: 26px;
+    }}
+
     QLineEdit:focus, QTimeEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus {{
         border-color: {p["lavender_deep"]};
+    }}
+
+    QTimeEdit::up-button, QSpinBox::up-button, QDoubleSpinBox::up-button {{
+        subcontrol-origin: border;
+        subcontrol-position: top right;
+        width: 22px;
+        border: none;
+        border-left: 1px solid {p["border"]};
+        border-top-right-radius: 8px;
+        background-color: {p["lavender_soft"]};
+    }}
+
+    QTimeEdit::down-button, QSpinBox::down-button, QDoubleSpinBox::down-button {{
+        subcontrol-origin: border;
+        subcontrol-position: bottom right;
+        width: 22px;
+        border: none;
+        border-left: 1px solid {p["border"]};
+        border-top: 1px solid {p["border"]};
+        border-bottom-right-radius: 8px;
+        background-color: {p["lavender_soft"]};
+    }}
+
+    QTimeEdit::up-button:hover, QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover,
+    QTimeEdit::down-button:hover, QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover {{
+        background-color: {p["lavender"]};
+    }}
+
+    QTimeEdit::up-arrow, QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {{
+        image: url("{up_url}");
+        width: 10px;
+        height: 10px;
+    }}
+
+    QTimeEdit::down-arrow, QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {{
+        image: url("{down_url}");
+        width: 10px;
+        height: 10px;
+    }}
+
+    QComboBox::drop-down {{
+        subcontrol-origin: border;
+        subcontrol-position: center right;
+        width: 26px;
+        border: none;
+        border-left: 1px solid {p["border"]};
+        border-top-right-radius: 8px;
+        border-bottom-right-radius: 8px;
+        background-color: {p["lavender_soft"]};
+    }}
+
+    QComboBox::drop-down:hover {{
+        background-color: {p["lavender"]};
+    }}
+
+    QComboBox::down-arrow {{
+        image: url("{down_url}");
+        width: 11px;
+        height: 11px;
     }}
 
     QCheckBox {{
@@ -192,6 +266,12 @@ def build_stylesheet() -> str:
     QCheckBox::indicator:checked {{
         background-color: {p["lavender_deep"]};
         border-color: {p["lavender_deep"]};
+        image: url("{check_url}");
+    }}
+
+    QSpinBox:disabled, QDoubleSpinBox:disabled, QTimeEdit:disabled {{
+        background-color: {p["surface_soft"]};
+        color: {p["text_muted"]};
     }}
 
     QGroupBox {{

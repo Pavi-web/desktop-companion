@@ -66,6 +66,7 @@ class ConnectivityMonitor(QObject):
         self._probe_fn = probe_fn or probe_internet_connectivity
         self._online: bool | None = None
         self._in_flight = False
+        self._stopped = False
         self._lock = threading.Lock()
         self._timer = QTimer(self)
         self._timer.setInterval(interval_ms)
@@ -81,15 +82,17 @@ class ConnectivityMonitor(QObject):
         return self._online is not None
 
     def start(self) -> None:
+        self._stopped = False
         self.check_async()
         self._timer.start()
 
     def stop(self) -> None:
+        self._stopped = True
         self._timer.stop()
 
     def check_async(self) -> None:
         with self._lock:
-            if self._in_flight:
+            if self._stopped or self._in_flight:
                 return
             self._in_flight = True
 
@@ -102,11 +105,15 @@ class ConnectivityMonitor(QObject):
             finally:
                 with self._lock:
                     self._in_flight = False
-                self.check_completed.emit(online)
+                    should_emit = not self._stopped
+                if should_emit:
+                    self.check_completed.emit(online)
 
         threading.Thread(target=_worker, name="mayakannan-connectivity", daemon=True).start()
 
     def _on_check_completed(self, online: bool) -> None:
+        if self._stopped:
+            return
         previous = self._online
         self._online = online
         if previous is None or previous != online:

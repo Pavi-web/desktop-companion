@@ -194,7 +194,7 @@ class DashboardWindow(QMainWindow):
         self.settings_btn.clicked.connect(self.settings_requested.emit)
 
         self.tray_btn = QPushButton("Minimize to Tray")
-        self.tray_btn.clicked.connect(self.hide_to_tray_requested.emit)
+        self.tray_btn.clicked.connect(self._on_minimize_to_tray_clicked)
 
         actions.addWidget(self.toggle_char_btn)
         actions.addWidget(self.activate_btn)
@@ -247,6 +247,10 @@ class DashboardWindow(QMainWindow):
             self.last_reason_label.setText("Phase 1 · Core Foundation")
 
         self.toggle_char_btn.setText("Hide Character" if character_visible else "Show Character")
+
+    def _on_minimize_to_tray_clicked(self) -> None:
+        self.hide()
+        self.hide_to_tray_requested.emit()
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 - Qt override
         # Closing the dashboard minimizes silently to the system tray.
