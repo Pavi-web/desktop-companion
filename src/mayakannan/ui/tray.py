@@ -13,6 +13,8 @@ class MayaKannanTray(QObject):
     open_requested = Signal()
     hide_requested = Signal()
     settings_requested = Signal()
+    talk_requested = Signal()
+    preview_requested = Signal()
     exit_requested = Signal()
 
     def __init__(self, icon: QIcon, parent: QObject | None = None) -> None:
@@ -22,19 +24,25 @@ class MayaKannanTray(QObject):
 
         self.menu = QMenu()
         self.open_action = QAction("Open", self.menu)
+        self.talk_action = QAction("Talk to Maya", self.menu)
         self.hide_action = QAction("Hide", self.menu)
         self.settings_action = QAction("Settings", self.menu)
+        self.preview_action = QAction("Developer Preview...", self.menu)
         self.exit_action = QAction("Exit", self.menu)
 
         self.open_action.triggered.connect(self.open_requested.emit)
+        self.talk_action.triggered.connect(self.talk_requested.emit)
         self.hide_action.triggered.connect(self.hide_requested.emit)
         self.settings_action.triggered.connect(self.settings_requested.emit)
+        self.preview_action.triggered.connect(self.preview_requested.emit)
         self.exit_action.triggered.connect(self.exit_requested.emit)
 
         self.menu.addAction(self.open_action)
+        self.menu.addAction(self.talk_action)
         self.menu.addAction(self.hide_action)
         self.menu.addSeparator()
         self.menu.addAction(self.settings_action)
+        self.menu.addAction(self.preview_action)
         self.menu.addSeparator()
         self.menu.addAction(self.exit_action)
 

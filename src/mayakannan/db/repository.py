@@ -1,15 +1,19 @@
-"""Typed repository for persistent MayaKannan settings and activation state."""
+"""Typed repository for persistent MayaKannan settings, state, and dialogue history."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
-from .models import ActivationLog, ActivationState, AppSettings
+from .models import ActivationLog, ActivationState, AppSettings, DialogueHistory
 from .session import Database
+
+VALID_PERSONALITY_MODES = frozenset({"best_friend", "strict", "soft", "silent_focus"})
+VALID_LANGUAGES = frozenset({"en", "ml", "manglish", "mixed"})
 
 
 @dataclass(frozen=True)
@@ -29,6 +33,18 @@ class SettingsSnapshot:
     character_scale: float
     character_pos_x: int | None
     character_pos_y: int | None
+    # Phase 2
+    movement_enabled: bool = False
+    animation_enabled: bool = True
+    reduced_motion: bool = False
+    personality_mode: str = "best_friend"
+    preferred_language: str = "mixed"
+    bubble_duration_seconds: int = 10
+    silent_mode: bool = False
+    voice_enabled: bool = False
+    voice_name: str | None = None
+    voice_volume: float = 0.7
+    voice_rate: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -54,6 +70,44 @@ class ActivationLogEntry:
     notes: str | None
 
 
+def _to_settings_snapshot(row: AppSettings) -> SettingsSnapshot:
+    return SettingsSnapshot(
+        user_display_name=row.user_display_name,
+        user_full_name=row.user_full_name,
+        timezone=row.timezone,
+        weekday_activation_time=row.weekday_activation_time,
+        weekend_activation_time=row.weekend_activation_time,
+        auto_startup_enabled=row.auto_startup_enabled,
+        offline_fallback_enabled=row.offline_fallback_enabled,
+        offline_fallback_delay_seconds=row.offline_fallback_delay_seconds,
+        character_visible=row.character_visible,
+        character_always_on_top=row.character_always_on_top,
+        character_scale=row.character_scale,
+        character_pos_x=row.character_pos_x,
+        character_pos_y=row.character_pos_y,
+        movement_enabled=row.movement_enabled,
+        animation_enabled=row.animation_enabled,
+        reduced_motion=row.reduced_motion,
+        personality_mode=row.personality_mode,
+        preferred_language=row.preferred_language,
+        bubble_duration_seconds=row.bubble_duration_seconds,
+        silent_mode=row.silent_mode,
+        voice_enabled=row.voice_enabled,
+        voice_name=row.voice_name,
+        voice_volume=row.voice_volume,
+        voice_rate=row.voice_rate,
+    )
+
+
+def _to_activation_snapshot(row: ActivationState) -> ActivationStateSnapshot:
+    return ActivationStateSnapshot(
+        last_welcome_date=row.last_welcome_date,
+        last_activation_at=row.last_activation_at,
+        last_activation_reason=row.last_activation_reason,
+        last_connectivity_state=row.last_connectivity_state,
+    )
+
+
 def _to_log_entry(row: ActivationLog) -> ActivationLogEntry:
     return ActivationLogEntry(
         id=row.id,
@@ -68,8 +122,6 @@ def _to_log_entry(row: ActivationLog) -> ActivationLogEntry:
 
 def _validate_settings_changes(changes: dict[str, Any]) -> None:
     """Validate values before writing them to SQLite."""
-    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-
     for key in ("weekday_activation_time", "weekend_activation_time"):
         if key in changes:
             val = str(changes[key]).strip()
@@ -101,36 +153,39 @@ def _validate_settings_changes(changes: dict[str, Any]) -> None:
             raise ValueError(f"character_scale must be 0.5..2.0, got {scale}")
         changes["character_scale"] = round(scale, 2)
 
+    if "personality_mode" in changes:
+        mode = str(changes["personality_mode"]).strip()
+        if mode not in VALID_PERSONALITY_MODES:
+            raise ValueError(f"Unsupported personality_mode: {mode!r}")
+        changes["personality_mode"] = mode
 
-def _to_settings_snapshot(row: AppSettings) -> SettingsSnapshot:
-    return SettingsSnapshot(
-        user_display_name=row.user_display_name,
-        user_full_name=row.user_full_name,
-        timezone=row.timezone,
-        weekday_activation_time=row.weekday_activation_time,
-        weekend_activation_time=row.weekend_activation_time,
-        auto_startup_enabled=row.auto_startup_enabled,
-        offline_fallback_enabled=row.offline_fallback_enabled,
-        offline_fallback_delay_seconds=row.offline_fallback_delay_seconds,
-        character_visible=row.character_visible,
-        character_always_on_top=row.character_always_on_top,
-        character_scale=row.character_scale,
-        character_pos_x=row.character_pos_x,
-        character_pos_y=row.character_pos_y,
-    )
+    if "preferred_language" in changes:
+        lang = str(changes["preferred_language"]).strip()
+        if lang not in VALID_LANGUAGES:
+            raise ValueError(f"Unsupported preferred_language: {lang!r}")
+        changes["preferred_language"] = lang
 
+    if "bubble_duration_seconds" in changes:
+        dur = int(changes["bubble_duration_seconds"])
+        if not (3 <= dur <= 60):
+            raise ValueError(f"bubble_duration_seconds must be 3..60, got {dur}")
+        changes["bubble_duration_seconds"] = dur
 
-def _to_activation_snapshot(row: ActivationState) -> ActivationStateSnapshot:
-    return ActivationStateSnapshot(
-        last_welcome_date=row.last_welcome_date,
-        last_activation_at=row.last_activation_at,
-        last_activation_reason=row.last_activation_reason,
-        last_connectivity_state=row.last_connectivity_state,
-    )
+    if "voice_volume" in changes:
+        vol = float(changes["voice_volume"])
+        if not (0.0 <= vol <= 1.0):
+            raise ValueError(f"voice_volume must be 0.0..1.0, got {vol}")
+        changes["voice_volume"] = round(vol, 2)
+
+    if "voice_rate" in changes:
+        rate = float(changes["voice_rate"])
+        if not (-1.0 <= rate <= 1.0):
+            raise ValueError(f"voice_rate must be -1.0..1.0, got {rate}")
+        changes["voice_rate"] = round(rate, 2)
 
 
 class Repository:
-    """Persistence facade for MayaKannan Phase 1."""
+    """Persistence facade for MayaKannan."""
 
     _EDITABLE_SETTINGS_FIELDS = frozenset(
         {
@@ -147,6 +202,17 @@ class Repository:
             "character_scale",
             "character_pos_x",
             "character_pos_y",
+            "movement_enabled",
+            "animation_enabled",
+            "reduced_motion",
+            "personality_mode",
+            "preferred_language",
+            "bubble_duration_seconds",
+            "silent_mode",
+            "voice_enabled",
+            "voice_name",
+            "voice_volume",
+            "voice_rate",
         }
     )
 
@@ -193,6 +259,10 @@ class Repository:
     def save_character_position(self, x: int, y: int) -> SettingsSnapshot:
         """Persist desktop character top-left coordinates."""
         return self.update_settings(character_pos_x=int(x), character_pos_y=int(y))
+
+    def reset_character_position(self) -> SettingsSnapshot:
+        """Clear saved position so MayaKannan returns to default bottom-right spot."""
+        return self.update_settings(character_pos_x=None, character_pos_y=None)
 
     def get_activation_state(self) -> ActivationStateSnapshot:
         """Return current daily activation state."""
@@ -260,3 +330,49 @@ class Repository:
                 .limit(limit)
             )
             return [_to_log_entry(row) for row in session.scalars(stmt).all()]
+
+    def record_dialogue_shown(
+        self,
+        *,
+        message_key: str,
+        language: str,
+        personality: str,
+        emotion: str,
+        shown_at: datetime | None = None,
+        max_history: int = 120,
+    ) -> None:
+        """Record a displayed dialogue key and prune old history rows."""
+        ts = shown_at or datetime.now(timezone.utc)
+        with self.db.session() as session:
+            session.add(
+                DialogueHistory(
+                    message_key=message_key,
+                    language=language,
+                    personality=personality,
+                    emotion=emotion,
+                    shown_at=ts,
+                )
+            )
+            session.flush()
+            # Keep history bounded for clean performance & privacy.
+            cutoff_ids = list(
+                session.scalars(
+                    select(DialogueHistory.id)
+                    .order_by(DialogueHistory.id.desc())
+                    .offset(max_history)
+                ).all()
+            )
+            if cutoff_ids:
+                session.execute(
+                    delete(DialogueHistory).where(DialogueHistory.id.in_(cutoff_ids))
+                )
+
+    def get_recent_dialogue_keys(self, limit: int = 20) -> list[str]:
+        """Return recent dialogue keys newest-first for duplicate avoidance."""
+        with self.db.session() as session:
+            stmt = (
+                select(DialogueHistory.message_key)
+                .order_by(DialogueHistory.id.desc())
+                .limit(limit)
+            )
+            return list(session.scalars(stmt).all())

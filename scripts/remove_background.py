@@ -213,14 +213,15 @@ def remove_background(src_path: Path = RAW_IMAGE, out_path: Path = OUT_IMAGE) ->
     for poly in EXTRA_FG_POLYS_PX:
         cv2.fillPoly(protected, [_scale_poly(poly, w, h)], 255)
     wall_tan = (
-        (r_ch.astype(np.int16) - b_ch.astype(np.int16) > 45)
-        & (g_ch.astype(np.int16) - b_ch.astype(np.int16) > 15)
+        (r_ch.astype(np.int16) - b_ch.astype(np.int16) > 34)
+        & (g_ch.astype(np.int16) - b_ch.astype(np.int16) > 10)
         & (protected == 0)
     )
-    # Keep skin tones around face/ear/hands untouched; target wing-gap/boot-gap wall spots.
+    # Also catch reddish-brown wall flecks behind the ponytail/right ear/wing gap.
     target_zones = np.zeros((h, w), dtype=bool)
-    target_zones[: int(h * 0.42), int(w * 0.73) :] = True  # behind right wing upper feathers
-    target_zones[int(h * 0.72) :, :] = True  # orange floor around boots
+    target_zones[: int(h * 0.44), int(w * 0.72) :] = True  # behind right wing upper feathers
+    target_zones[int(h * 0.62) :, :] = True  # orange/brown floor around waist and boots
+    target_zones[int(h * 0.30) : int(h * 0.45), : int(w * 0.14)] = True  # behind left hair/wing edge
     fg_binary[wall_tan & target_zones] = 0
 
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))

@@ -41,7 +41,7 @@ def build_stylesheet() -> str:
     down_url = _icon_url("chevron_down.png")
     return f"""
     QWidget {{
-        font-family: "Segoe UI", "Inter", sans-serif;
+        font-family: "Segoe UI", "Nirmala UI", "Kartika", "Inter", sans-serif;
         font-size: 13px;
         color: {p["text"]};
     }}
@@ -321,5 +321,106 @@ def build_stylesheet() -> str:
         border: none;
         border-radius: 6px;
         padding: 5px 9px;
+    }}
+
+    QFrame#ConversationBubbleCard {{
+        background: qlineargradient(
+            x1: 0, y1: 0, x2: 1, y2: 1,
+            stop: 0 {p["cream_bg"]},
+            stop: 0.6 {p["surface"]},
+            stop: 1 {p["lavender_soft"]}
+        );
+        border: 1.5px solid {p["lavender"]};
+        border-radius: 18px;
+    }}
+
+    QLabel#BubbleText {{
+        font-family: "Segoe UI", "Nirmala UI", "Kartika", sans-serif;
+        font-size: 13px;
+        line-height: 1.35;
+        color: {p["text"]};
+        background: transparent;
+    }}
+
+    QLabel#BubbleHeader {{
+        font-size: 11px;
+        font-weight: 700;
+        color: {p["lavender_deep"]};
+        background: transparent;
+    }}
+
+    QPushButton#BubbleCloseButton {{
+        background: transparent;
+        border: none;
+        border-radius: 9px;
+        padding: 2px 6px;
+        color: {p["text_muted"]};
+        font-weight: 700;
+    }}
+
+    QPushButton#BubbleCloseButton:hover {{
+        background-color: {p["pink_soft"]};
+        color: {p["pink_deep"]};
+    }}
+
+    QPushButton#BubbleOptionButton {{
+        background-color: {p["pink_soft"]};
+        border: 1px solid {p["pink"]};
+        border-radius: 10px;
+        padding: 5px 10px;
+        font-size: 12px;
+        font-weight: 600;
+        color: {p["text"]};
+    }}
+
+    QPushButton#BubbleOptionButton:hover {{
+        background-color: {p["lavender_soft"]};
+        border-color: {p["lavender"]};
+        color: {p["lavender_deep"]};
+    }}
+
+    QTabWidget::pane {{
+        border: 1px solid {p["border"]};
+        border-radius: 12px;
+        background-color: {p["cream_bg"]};
+        top: -1px;
+    }}
+
+    QTabBar::tab {{
+        background-color: {p["surface"]};
+        border: 1px solid {p["border"]};
+        border-bottom: none;
+        border-top-left-radius: 9px;
+        border-top-right-radius: 9px;
+        padding: 7px 14px;
+        margin-right: 4px;
+        color: {p["text_muted"]};
+        font-weight: 600;
+    }}
+
+    QTabBar::tab:selected {{
+        background-color: {p["lavender_soft"]};
+        color: {p["lavender_deep"]};
+    }}
+
+    QSlider::groove:horizontal {{
+        height: 6px;
+        border-radius: 3px;
+        background: {p["border"]};
+    }}
+
+    QSlider::sub-page:horizontal {{
+        height: 6px;
+        border-radius: 3px;
+        background: {p["lavender_deep"]};
+    }}
+
+    QSlider::handle:horizontal {{
+        width: 16px;
+        height: 16px;
+        margin: -5px 0;
+        border-radius: 8px;
+        background: {p["lavender_deep"]};
+        border: 2px solid #FFFFFF;
     }}
     """

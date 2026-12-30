@@ -82,12 +82,17 @@ def test_autostart_before_schedule_stays_silent_and_activates_once(
         assert not ctrl.character_window.isVisible()
         assert ctrl.tray.tray.isVisible()
 
-        # Advance past 18:00 IST while running -> auto-activates & welcomes Pavi once.
+        # Advance past 18:00 IST while running -> dashboard opens; floating sprite hides so it never overlaps.
         clock.advance(60)
         ctrl.scheduler.evaluate(trigger="scheduled")
         assert ctrl.dashboard_window.isVisible()
-        assert ctrl.character_window.isVisible()
+        assert not ctrl.character_window.isVisible()
         assert "Pavi" in ctrl.dashboard_window.greeting_label.text()
+
+        # Minimizing dashboard restores the floating desktop character automatically.
+        qtbot.mouseClick(ctrl.dashboard_window.tray_btn, Qt.MouseButton.LeftButton)
+        assert not ctrl.dashboard_window.isVisible()
+        assert ctrl.character_window.isVisible()
 
         # Hide via tray -> both windows hide cleanly.
         ctrl.tray.hide_action.trigger()
@@ -135,6 +140,15 @@ def test_drag_position_and_settings_persist_across_restart(
     try:
         ctrl1.start(is_autostart=False)
         qtbot.waitUntil(lambda: ctrl1.connectivity.has_checked, timeout=2000)
+        # Minimize dashboard so the floating character is visible for dragging.
+        ctrl1.dashboard_window.hide()
+        assert ctrl1.character_window.isVisible()
+
+        # Opening Settings must hide floating character; closing Settings restores it.
+        ctrl1.open_settings()
+        assert not ctrl1.character_window.isVisible()
+        ctrl1._settings_dialog.close()
+        assert ctrl1.character_window.isVisible()
 
         win = ctrl1.character_window
         center = QPoint(win.width() // 2, win.height() // 2)

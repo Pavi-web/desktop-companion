@@ -38,7 +38,10 @@ class DashboardWindow(QMainWindow):
     settings_requested = Signal()
     toggle_character_requested = Signal()
     activate_now_requested = Signal()
+    talk_requested = Signal()
+    preview_requested = Signal()
     hide_to_tray_requested = Signal()
+    visibility_changed = Signal(bool)
 
     def __init__(
         self,
@@ -186,8 +189,15 @@ class DashboardWindow(QMainWindow):
         self.toggle_char_btn.setObjectName("SecondaryPinkButton")
         self.toggle_char_btn.clicked.connect(self.toggle_character_requested.emit)
 
+        self.talk_btn = QPushButton("Talk to Maya")
+        self.talk_btn.clicked.connect(self.talk_requested.emit)
+
         self.activate_btn = QPushButton("Activate Now")
         self.activate_btn.clicked.connect(self.activate_now_requested.emit)
+
+        self.preview_btn = QPushButton("Preview")
+        self.preview_btn.setToolTip("Open Developer Preview panel (Phase 2)")
+        self.preview_btn.clicked.connect(self.preview_requested.emit)
 
         self.settings_btn = QPushButton("Settings")
         self.settings_btn.setObjectName("PrimaryButton")
@@ -197,7 +207,9 @@ class DashboardWindow(QMainWindow):
         self.tray_btn.clicked.connect(self._on_minimize_to_tray_clicked)
 
         actions.addWidget(self.toggle_char_btn)
+        actions.addWidget(self.talk_btn)
         actions.addWidget(self.activate_btn)
+        actions.addWidget(self.preview_btn)
         actions.addStretch()
         actions.addWidget(self.tray_btn)
         actions.addWidget(self.settings_btn)
@@ -247,6 +259,14 @@ class DashboardWindow(QMainWindow):
             self.last_reason_label.setText("Phase 1 · Core Foundation")
 
         self.toggle_char_btn.setText("Hide Character" if character_visible else "Show Character")
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().showEvent(event)
+        self.visibility_changed.emit(True)
+
+    def hideEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().hideEvent(event)
+        self.visibility_changed.emit(False)
 
     def _on_minimize_to_tray_clicked(self) -> None:
         self.hide()
